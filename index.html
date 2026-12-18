@@ -4,18 +4,125 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Oráculo</title>
+  <title>Oráculo · Altamarca</title>
   <style>
-    body { margin:0; min-height:100vh; display:grid; place-items:center; background:#0f0f10; color:#f4f1ea;
-           font: 16px/1.6 system-ui, sans-serif; padding:24px; text-align:center; }
-    h1 { font: 400 28px Georgia, serif; margin:0 0 8px; }
-    p { color:#a8a29e; max-width:420px; }
+    :root { --fundo:#0f0f10; --cartao:#18181b; --linha:#2a2a2e; --texto:#f4f1ea; --suave:#a8a29e; --ouro:#c9a45c; }
+    * { box-sizing: border-box; }
+    body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--fundo); color:var(--texto);
+           font-family: Georgia, "Times New Roman", serif; padding:24px; }
+    .cartao { width:100%; max-width:400px; background:var(--cartao); border:1px solid var(--linha); border-radius:14px; padding:36px 32px; }
+    .selo { font: 600 11px/1 system-ui, sans-serif; letter-spacing:.2em; text-transform:uppercase; color:var(--ouro); margin-bottom:14px; }
+    h1 { font-weight:400; font-size:26px; margin:0 0 8px; }
+    p { color:var(--suave); font: 15px/1.55 system-ui, sans-serif; margin:0 0 24px; }
+    label { display:block; font: 13px system-ui, sans-serif; color:var(--suave); margin:0 0 6px; }
+    input { width:100%; padding:12px 14px; margin:0 0 16px; border-radius:8px; border:1px solid var(--linha);
+            background:#0f0f10; color:var(--texto); font: 15px system-ui, sans-serif; }
+    input:focus { outline:none; border-color:var(--ouro); }
+    button { width:100%; padding:13px; border:0; border-radius:8px; font: 600 15px system-ui, sans-serif; cursor:pointer; }
+    .principal { background:var(--ouro); color:#17130b; }
+    button:disabled { opacity:.6; cursor:wait; }
+    .erro { color:#f2a7a7; font: 14px/1.5 system-ui, sans-serif; margin:0 0 16px; }
+    .dica { font: 13px/1.5 system-ui, sans-serif; color:var(--suave); margin:-8px 0 16px; }
+    .oculto { display:none; }
   </style>
 </head>
 <body>
-  <div>
-    <h1>Oráculo · Altamarca</h1>
-    <p>Esta página é usada para conectar o Oráculo ao seu ChatGPT. Instale o plugin do Oráculo no ChatGPT e siga a conexão por lá.</p>
-  </div>
+  <main class="cartao">
+    <div class="selo">Oráculo · Altamarca</div>
+
+    <section id="carregando"><p>Um instante…</p></section>
+
+    <section id="inicio" class="oculto">
+      <h1>Oráculo · Altamarca</h1>
+      <p>Esta página é usada para conectar o Oráculo ao seu ChatGPT. Siga a conexão pelo próprio ChatGPT.</p>
+    </section>
+
+    <section id="nova-senha" class="oculto">
+      <h1>Criar nova senha</h1>
+      <p id="texto-senha">Escolha a senha que você vai usar para entrar no Oráculo.</p>
+      <form id="form-senha">
+        <label for="senha1">Nova senha</label>
+        <input id="senha1" type="password" autocomplete="new-password" minlength="8" required>
+        <label for="senha2">Repita a nova senha</label>
+        <input id="senha2" type="password" autocomplete="new-password" minlength="8" required>
+        <div class="dica">Use pelo menos 8 caracteres.</div>
+        <div id="erro-senha" class="erro oculto"></div>
+        <button id="salvar" class="principal" type="submit">Salvar nova senha</button>
+      </form>
+    </section>
+
+    <section id="pronto" class="oculto">
+      <h1>Senha salva</h1>
+      <p>Pronto. Agora é só entrar no Oráculo pelo ChatGPT com o seu e-mail e a nova senha. Você já pode fechar esta página.</p>
+    </section>
+
+    <section id="falha" class="oculto">
+      <h1>Link expirado</h1>
+      <p>Este link já foi usado ou expirou. Peça um novo link à Altamarca e abra-o assim que receber.</p>
+    </section>
+  </main>
+
+  <script type="module">
+    // Chave pública (publishable): pode ficar nesta página.
+    const SUPABASE_URL = 'https://cqjhcijmjfnveytzafuj.supabase.co'
+    const SUPABASE_ANON_KEY = 'sb_publishable_o7Ela5rH-6xx8fvEQ_5jWw_Ub6H4Oo7'
+
+    // Lê o endereço antes de o Supabase limpá-lo.
+    const hash = new URLSearchParams(location.hash.slice(1))
+    const busca = new URLSearchParams(location.search)
+    const tipo = hash.get('type') || busca.get('type')
+    const erroNoLink = hash.get('error') || busca.get('error')
+    const veioDeLink = tipo === 'recovery' || tipo === 'invite' || hash.has('access_token') || busca.has('code')
+
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+
+    const $ = (id) => document.getElementById(id)
+    const mostrar = (id) => {
+      for (const s of ['carregando', 'inicio', 'nova-senha', 'pronto', 'falha']) $(s).classList.toggle('oculto', s !== id)
+    }
+
+    async function iniciar() {
+      if (erroNoLink) return mostrar('falha')
+      if (!veioDeLink) return mostrar('inicio')
+      if (busca.has('code')) {
+        const { error } = await supabase.auth.exchangeCodeForSession(busca.get('code'))
+        if (error) return mostrar('falha')
+      }
+      // Espera o Supabase ler o link e abrir a sessão temporária.
+      for (let i = 0; i < 20; i++) {
+        const { data } = await supabase.auth.getSession()
+        if (data.session) {
+          $('texto-senha').textContent = `Escolha a senha que você vai usar para entrar no Oráculo com ${data.session.user.email}.`
+          return mostrar('nova-senha')
+        }
+        await new Promise((r) => setTimeout(r, 150))
+      }
+      mostrar('falha')
+    }
+
+    $('form-senha').addEventListener('submit', async (ev) => {
+      ev.preventDefault()
+      const a = $('senha1').value, b = $('senha2').value
+      const erro = (msg) => { $('erro-senha').textContent = msg; $('erro-senha').classList.remove('oculto') }
+      $('erro-senha').classList.add('oculto')
+      if (a.length < 8) return erro('A senha precisa ter pelo menos 8 caracteres.')
+      if (a !== b) return erro('As duas senhas não são iguais.')
+      $('salvar').disabled = true
+      const { error } = await supabase.auth.updateUser({ password: a })
+      $('salvar').disabled = false
+      if (error) {
+        const m = String(error.message || '')
+        if (/different from the old/i.test(m)) return erro('Escolha uma senha diferente da anterior.')
+        if (/weak|short|characters/i.test(m)) return erro('Essa senha é fraca demais. Tente uma mais longa.')
+        if (/session|expired|jwt/i.test(m)) return mostrar('falha')
+        return erro('Não foi possível salvar. Tente de novo em instantes.')
+      }
+      await supabase.auth.signOut()
+      mostrar('pronto')
+    })
+
+    iniciar()
+  </script>
 </body>
 </html>
